@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ztwim-vault-demo
+  labels:
+    app.kubernetes.io/part-of: ztwim-vault-demo
+    # Used by ClusterSPIFFEID namespaceSelector
+    ztwim-vault-demo: "true"

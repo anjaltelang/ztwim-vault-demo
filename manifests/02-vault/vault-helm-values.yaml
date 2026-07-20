@@ -1,0 +1,32 @@
+# Dev/demo Vault (standalone, TLS disabled at listener).
+# Not for production. See README for production notes.
+global:
+  enabled: true
+  openshift: true
+  tlsDisable: true
+
+injector:
+  enabled: false
+
+server:
+  ui:
+    enabled: true
+  image:
+    repository: docker.io/hashicorp/vault
+    tag: "1.19.0"
+  dataStorage:
+    enabled: true
+    size: 1Gi
+  standalone:
+    enabled: true
+    config: |
+      ui = true
+      listener "tcp" {
+        tls_disable = 1
+        address = "[::]:8200"
+        cluster_address = "[::]:8201"
+      }
+      storage "file" {
+        path = "/vault/data"
+      }
+  extraEnvironmentVars: {}

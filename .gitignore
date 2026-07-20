@@ -1,0 +1,8 @@
+.env
+.env.local
+*.pem
+vault-keys.json
+rendered/
+.DS_Store
+*.hcl
+role.json

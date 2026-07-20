@@ -1,0 +1,18 @@
+# Registers demo workloads with SPIRE via the ZTWIM-managed controller manager.
+# className MUST be zero-trust-workload-identity-manager-spire or entries are ignored.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: ztwim-vault-demo-clients
+  labels:
+    app.kubernetes.io/part-of: ztwim-vault-demo
+spec:
+  className: zero-trust-workload-identity-manager-spire
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  namespaceSelector:
+    matchLabels:
+      ztwim-vault-demo: "true"
+  podSelector:
+    matchLabels:
+      app: vault-client
+  jwtTtl: 10m

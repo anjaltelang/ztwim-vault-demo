@@ -1,0 +1,10 @@
+apiVersion: operator.openshift.io/v1alpha1
+kind: SpiffeCSIDriver
+metadata:
+  name: cluster
+  labels:
+    app.kubernetes.io/part-of: ztwim-vault-demo
+spec:
+  # Must match SpireAgent.spec.socketPath
+  agentSocketPath: /run/spire/agent-sockets
+  pluginName: csi.spiffe.io

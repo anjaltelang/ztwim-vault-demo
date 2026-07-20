@@ -1,0 +1,132 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ztwim-vault-demo
+  labels:
+    app.kubernetes.io/part-of: ztwim-vault-demo
+    ztwim-vault-demo: "true"
+---
+# SPIFFE Helper writes X.509 + JWT-SVIDs into the shared emptyDir for the app container.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spiffe-helper-config
+  namespace: ztwim-vault-demo
+  labels:
+    app.kubernetes.io/part-of: ztwim-vault-demo
+data:
+  helper.conf: |
+    agent_address = "/spiffe-workload-api/spire-agent.sock"
+    cmd = ""
+    cmd_args = ""
+    pid_file_name = ""
+    cert_dir = "/svids"
+    renew_signal = ""
+    svid_file_name = "svid.pem"
+    svid_key_file_name = "svid_key.pem"
+    svid_bundle_file_name = "svid_bundle.pem"
+    # JWT for Vault JWT/OIDC auth (audience must match Vault role bound_audiences)
+    jwt_svids = [{jwt_audience="vault", jwt_svid_file_name="jwt_vault.token"}]
+    jwt_bundle_file_name = "jwt_bundle.json"
+    cert_file_mode = 0444
+    key_file_mode = 0444
+    jwt_bundle_file_mode = 0444
+    jwt_svid_file_mode = 0444
+    daemon_mode = true
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vault-client
+  namespace: ztwim-vault-demo
+  labels:
+    app.kubernetes.io/part-of: ztwim-vault-demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-client
+  namespace: ztwim-vault-demo
+  labels:
+    app: vault-client
+    app.kubernetes.io/part-of: ztwim-vault-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault-client
+  template:
+    metadata:
+      labels:
+        app: vault-client
+        app.kubernetes.io/part-of: ztwim-vault-demo
+    spec:
+      serviceAccountName: vault-client
+      containers:
+        # ZTWIM 1.1 supported SPIFFE Helper — talks to Workload API via CSI socket
+        - name: spiffe-helper
+          image: registry.redhat.io/zero-trust-workload-identity-manager/spiffe-helper-rhel9@sha256:c652bad4e445343ec969bb24ab19360230d3b544f753a7408a303d20e35ee627
+          imagePullPolicy: IfNotPresent
+          command: ["/spiffe-helper"]
+          args: ["-config", "/etc/spiffe-helper/helper.conf", "-daemon-mode=true"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: spiffe-workload-api
+              mountPath: /spiffe-workload-api
+              readOnly: true
+            - name: helper-config
+              mountPath: /etc/spiffe-helper
+              readOnly: true
+            - name: svids
+              mountPath: /svids
+        # Stand-in "legacy" app: no Workload API SDK — only reads JWT file from helper
+        - name: client
+          image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for SPIFFE Helper to write JWT SVID..."
+              while [ ! -s /svids/jwt_vault.token ]; do sleep 2; done
+              echo "JWT SVID present at /svids/jwt_vault.token"
+              # Keep running so demos can exec and show the flow
+              while true; do sleep 3600; done
+          env:
+            - name: VAULT_ADDR
+              value: "http://vault.vault.svc:8200"
+            - name: AUDIENCE
+              value: vault
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: svids
+              mountPath: /svids
+              readOnly: true
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "test -s /svids/jwt_vault.token"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        # Provided by ZTWIM-managed SPIFFE CSI driver (socket from node SPIRE agent)
+        - name: spiffe-workload-api
+          csi:
+            driver: csi.spiffe.io
+            readOnly: true
+        - name: helper-config
+          configMap:
+            name: spiffe-helper-config
+        - name: svids
+          emptyDir: {}
